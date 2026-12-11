@@ -199,6 +199,7 @@ func buildPoolConfig(dblabClone models.Clone) (*pgxpool.Config, error) {
 	if connectionConfig.ConnConfig.RuntimeParams == nil {
 		connectionConfig.ConnConfig.RuntimeParams = make(map[string]string)
 	}
+
 	connectionConfig.ConnConfig.RuntimeParams["client_encoding"] = "UTF8"
 
 	return connectionConfig, nil
