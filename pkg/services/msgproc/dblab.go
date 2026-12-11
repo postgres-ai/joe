@@ -184,17 +184,32 @@ func (s *ProcessingService) buildDBLabCloneConn(dbParams dblabapi.Database) mode
 	}
 }
 
-func initConn(ctx context.Context, dblabClone models.Clone) (*pgxpool.Pool, *pgx.Conn, error) {
+func buildPoolConfig(dblabClone models.Clone) (*pgxpool.Config, error) {
 	connectionConfig, err := pgxpool.ParseConfig(dblabClone.ConnectionString())
 	if err != nil {
-		log.Err("Failed to parse connection config:", err)
-		return nil, nil, err
+		return nil, err
 	}
 
 	connectionConfig.MaxConns = sessionPoolMaxConns
 	connectionConfig.MaxConnLifetime = maxConnLifetime
 	connectionConfig.MaxConnIdleTime = maxConnIdleTime
 	connectionConfig.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
+	// pgx/v5 simple-protocol parameter sanitization requires client_encoding=UTF8;
+	// force it on startup so sessions against SQL_ASCII or non-UTF8 databases do not fail.
+	if connectionConfig.ConnConfig.RuntimeParams == nil {
+		connectionConfig.ConnConfig.RuntimeParams = make(map[string]string)
+	}
+	connectionConfig.ConnConfig.RuntimeParams["client_encoding"] = "UTF8"
+
+	return connectionConfig, nil
+}
+
+func initConn(ctx context.Context, dblabClone models.Clone) (*pgxpool.Pool, *pgx.Conn, error) {
+	connectionConfig, err := buildPoolConfig(dblabClone)
+	if err != nil {
+		log.Err("Failed to parse connection config:", err)
+		return nil, nil, err
+	}
 
 	pool, err := pgxpool.NewWithConfig(ctx, connectionConfig)
 	if err != nil {
